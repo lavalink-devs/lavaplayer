@@ -140,10 +140,10 @@ tasks.register("load") {
                 into(unpackPath)
             }
 
+            // fdk-aac keeps its libraries in cpp/ since 3.0.0
             copy {
-                from("$unpackPath/fdk-aac-$fdkAacVersion")
+                from("$unpackPath/fdk-aac-$fdkAacVersion/cpp")
                 into("$projectDir/fdk-aac")
-                exclude("CMakeLists.txt")
             }
         }
 

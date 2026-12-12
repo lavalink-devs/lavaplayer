@@ -133,14 +133,6 @@ fi
 MPG123_SRC="$NATIVES_DIR/mp3/mpg123"
 if [ ! -f "$LIBS_DIR/libmpg123.a" ]; then
     echo "==> Building mpg123..."
-    case "$CONFIGURE_HOST" in
-        aarch64*-mingw32)
-            # The NEON probe uses sigaction/sigsetjmp, which mingw lacks. Use the
-            # setjmp/signal fallback mpg123 already has for MSVC ARM instead.
-            sed -i 's/^#ifndef _M_ARM$/#if !defined(_M_ARM) \&\& !defined(_WIN32)/' \
-                "$MPG123_SRC/src/libmpg123/getcpuflags_arm.c"
-            ;;
-    esac
     MPG123_BUILD="$NATIVES_DIR/build/mpg123-build-${CONFIGURE_HOST//\//-}"
     mkdir -p "$MPG123_BUILD"
     pushd "$MPG123_BUILD"
