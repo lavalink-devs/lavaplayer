@@ -388,15 +388,16 @@ jobs:
                       -DCMAKE_BUILD_TYPE=Release
                   DIST_DIR="$DIST_DIR" JAVA_HOME="$JAVA_HOME" cmake --build . -j"$(sysctl -n hw.logicalcpu)"
 
+            # Shipped as is (natives/darwin-<arch>) and merged into the universal binary (natives/darwin)
             - name: Upload artifact
               uses: actions/upload-artifact@v7
               with:
-                  name: darwin-build-${{ matrix.target }}
+                  name: natives-${{ matrix.target }}
                   path: natives/dist/${{ matrix.target }}/
                   if-no-files-found: error
 
     # -------------------------------------------------------------------------
-    # macOS — merge per-arch builds into a single universal binary
+    # macOS — also merge the per-arch builds into a single universal binary
     # -------------------------------------------------------------------------
     merge-darwin:
         needs: [build-darwin]
@@ -405,13 +406,13 @@ jobs:
             - name: Download darwin-x86-64
               uses: actions/download-artifact@v8
               with:
-                  name: darwin-build-darwin-x86-64
+                  name: natives-darwin-x86-64
                   path: /tmp/darwin-x86-64
 
             - name: Download darwin-aarch64
               uses: actions/download-artifact@v8
               with:
-                  name: darwin-build-darwin-aarch64
+                  name: natives-darwin-aarch64
                   path: /tmp/darwin-aarch64
 
             - name: Create universal binary with lipo
@@ -664,6 +665,16 @@ jobs:
               env:
                   LAVAPLAYER_REQUIRE_NATIVES: "true"
               run: ./gradlew :main:test --tests "*NativeSmokeTest" --no-daemon
+
+            # The step above loads natives/darwin-<arch>, test the universal binary too
+            - name: Test universal darwin natives
+              if: startsWith(matrix.target, 'darwin')
+              shell: bash
+              env:
+                  LAVAPLAYER_REQUIRE_NATIVES: "true"
+              run: |
+                  rm -r natives/src/main/resources/natives/darwin-*
+                  ./gradlew :main:test --tests "*NativeSmokeTest" --no-daemon
 
     # -------------------------------------------------------------------------
     # Cache the tested natives so later runs can skip building & testing them
