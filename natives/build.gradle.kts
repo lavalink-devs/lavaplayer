@@ -1,5 +1,6 @@
 import com.vanniktech.maven.publish.JavaLibrary
 import com.vanniktech.maven.publish.JavadocJar
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
 import java.util.Properties
@@ -68,17 +69,25 @@ val vorbisVersion = versionProps["vorbis"] as String
 val sampleRateVersion = versionProps["samplerate"] as String
 val fdkAacVersion = versionProps["fdkaac"] as String
 
-fun downloadFile(url: String, dest: String) {
+// Source servers fail now and then (TLS handshakes, timeouts), so retry before failing the build
+fun downloadFile(url: String, dest: String, attempts: Int = 3) {
     val destFile = file(dest)
     destFile.parentFile.mkdirs()
-    val connection = URI(url).toURL().openConnection() as HttpURLConnection
-    connection.instanceFollowRedirects = true
-    if (connection.responseCode != HttpURLConnection.HTTP_OK) {
-        throw GradleException("Failed to download $url: HTTP ${connection.responseCode}")
-    }
-    connection.inputStream.use { input ->
-        destFile.outputStream().use { output ->
-            input.copyTo(output)
+    for (attempt in 1..attempts) {
+        try {
+            val connection = URI(url).toURL().openConnection() as HttpURLConnection
+            connection.instanceFollowRedirects = true
+            connection.connectTimeout = 30_000
+            connection.readTimeout = 60_000
+            if (connection.responseCode != HttpURLConnection.HTTP_OK) {
+                throw IOException("HTTP ${connection.responseCode}")
+            }
+            connection.inputStream.use { input -> destFile.outputStream().use { input.copyTo(it) } }
+            return
+        } catch (e: IOException) {
+            if (attempt == attempts) throw GradleException("Failed to download $url", e)
+            logger.warn("Failed to download $url (attempt $attempt of $attempts): $e")
+            Thread.sleep(attempt * 10_000L)
         }
     }
 }

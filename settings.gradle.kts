@@ -1,6 +1,9 @@
 rootProject.name = "lavaplayer"
 enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
+// Plugin and dependency downloads fail now and then in CI. Gradle retries them, but only 3 attempts by default.
+System.setProperty("org.gradle.internal.repository.max.tentatives", "5")
+
 include(
     ":common",
     ":main",
