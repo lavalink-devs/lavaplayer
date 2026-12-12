@@ -68,6 +68,8 @@ if [ ! -f "$OGG_INSTALL/lib/libogg.la" ]; then
         --prefix="$OGG_INSTALL" \
         $HOST_FLAG \
         CFLAGS="$CFLAGS"
+    # Builds in the source tree: drop objects of a previous build for another target
+    make clean
     make -j"$(nproc 2>/dev/null || sysctl -n hw.logicalcpu 2>/dev/null || echo 4)"
     make install
     popd
@@ -94,6 +96,7 @@ if [ ! -f "$LIBS_DIR/libvorbis.a" ]; then
         LDFLAGS="-L$OGG_INSTALL/lib"
     # Build libvorbis.la explicitly to skip noinst_PROGRAMS (test_sharedbook)
     # which fails on macOS with newer Xcode (-force_cpusubtype_ALL removed in ld)
+    make -C lib clean
     make -C lib libvorbis.la -j"$(nproc 2>/dev/null || sysctl -n hw.logicalcpu 2>/dev/null || echo 4)"
     cp lib/.libs/libvorbis.a "$LIBS_DIR/"
     popd
@@ -108,9 +111,10 @@ if [ ! -f "$LIBS_DIR/libopus.a" ]; then
     pushd "$OPUS_SRC"
     # Soft-float ABI (arm-linux-gnueabi) cannot use NEON intrinsics; disable them
     # to prevent opus from enabling them based on the x86_64 build host's FPU.
-    OPUS_EXTRA_FLAGS=""
+    # Callers can pass extra flags, e.g. --disable-rtcd where opus has no ARM CPU detection (Windows)
+    OPUS_EXTRA_FLAGS="${OPUS_EXTRA_FLAGS:-}"
     if [ "$CONFIGURE_HOST" = "arm-linux-gnueabi" ]; then
-        OPUS_EXTRA_FLAGS="--disable-intrinsics"
+        OPUS_EXTRA_FLAGS="$OPUS_EXTRA_FLAGS --disable-intrinsics"
     fi
     ./configure --enable-static --disable-shared --with-pic \
         --disable-maintainer-mode \
@@ -132,6 +136,14 @@ fi
 MPG123_SRC="$NATIVES_DIR/mp3/mpg123"
 if [ ! -f "$LIBS_DIR/libmpg123.a" ]; then
     echo "==> Building mpg123..."
+    case "$CONFIGURE_HOST" in
+        aarch64*-mingw32)
+            # The NEON probe uses sigaction/sigsetjmp, which mingw lacks. Use the
+            # setjmp/signal fallback mpg123 already has for MSVC ARM instead.
+            sed -i 's/^#ifndef _M_ARM$/#if !defined(_M_ARM) \&\& !defined(_WIN32)/' \
+                "$MPG123_SRC/src/libmpg123/getcpuflags_arm.c"
+            ;;
+    esac
     MPG123_BUILD="$NATIVES_DIR/build/mpg123-build-${CONFIGURE_HOST//\//-}"
     mkdir -p "$MPG123_BUILD"
     pushd "$MPG123_BUILD"

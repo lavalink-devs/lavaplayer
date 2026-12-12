@@ -35,6 +35,11 @@ else()
 	endif()
 endif()
 
+if(${CMAKE_SYSTEM_NAME} STREQUAL "Windows" AND NOT MSVC)
+	# jni.h declares variadic JNICALL (__stdcall) functions, which 32-bit clang warns about
+	set(COMPILER_FLAGS "${COMPILER_FLAGS} -Wno-ignored-attributes")
+endif()
+
 set(CMAKE_C_FLAGS_DEBUG "${COMPILER_FLAGS} ${COMPILER_FLAGS_DEBUG}")
 set(CMAKE_C_FLAGS_RELEASE "${COMPILER_FLAGS} ${COMPILER_FLAGS_RELEASE}")
 set(CMAKE_CXX_FLAGS_DEBUG "${COMPILER_FLAGS} ${COMPILER_FLAGS_DEBUG}")
@@ -64,6 +69,12 @@ endif()
 if(${CMAKE_SYSTEM_NAME} STREQUAL "Windows")
 	# Output connector.dll, not libconnector.dll (MinGW adds lib prefix by default)
 	set_target_properties(connector PROPERTIES PREFIX "")
+	# Link the compiler runtime statically so connector.dll only depends on system dlls
+	target_link_options(connector PRIVATE -static)
+	if(CMAKE_SIZEOF_VOID_P EQUAL 4)
+		# Export JNICALL (__stdcall) functions without @N decoration, the JVM looks them up undecorated
+		target_link_options(connector PRIVATE -Wl,--kill-at)
+	endif()
 	# mpg123 uses PathIsRelativeW/PathIsUNCW/PathCombineW from shlwapi.dll
 	target_link_libraries(connector samplerate fdk-aac vorbis ogg opus mpg123 shlwapi)
 else()

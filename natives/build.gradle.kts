@@ -1,6 +1,5 @@
 import com.vanniktech.maven.publish.JavaLibrary
 import com.vanniktech.maven.publish.JavadocJar
-import org.apache.tools.ant.taskdefs.condition.Os
 import java.net.HttpURLConnection
 import java.net.URI
 import java.util.Properties
@@ -93,21 +92,18 @@ fun moveDir(from: String, to: String) {
 tasks.register("load") {
     doLast {
         if (!file("$projectDir/samplerate/src").exists()) {
-            val downloadPath = "${layout.buildDirectory.get()}/tmp/libsamplerate.tar.xz"
+            // Source archive as zip: Gradle unpacks it itself, unlike .tar.xz which needs an external xz
+            val downloadPath = "${layout.buildDirectory.get()}/tmp/libsamplerate-$sampleRateVersion.zip"
             val unpackPath = "${layout.buildDirectory.get()}/tmp"
 
             downloadFile(
-                "https://github.com/libsndfile/libsamplerate/releases/download/$sampleRateVersion/libsamplerate-$sampleRateVersion.tar.xz",
+                "https://github.com/libsndfile/libsamplerate/archive/refs/tags/$sampleRateVersion.zip",
                 downloadPath
             )
 
-            val process = ProcessBuilder("tar", "xf", downloadPath, "-C", unpackPath)
-                .inheritIO()
-                .start()
-
-            val exitCode = process.waitFor()
-            if (exitCode != 0) {
-                throw IllegalStateException("Failed to extract libsamplerate.")
+            copy {
+                from(zipTree(file(downloadPath)))
+                into(unpackPath)
             }
 
             copy {
@@ -193,7 +189,7 @@ tasks.register("load") {
             moveDir("${layout.buildDirectory.get()}/tmp/opus-$opusVersion", "$projectDir/opus/opus")
         }
 
-        if (!Os.isFamily(Os.FAMILY_WINDOWS) && !file("$projectDir/mp3/mpg123").exists()) {
+        if (!file("$projectDir/mp3/mpg123").exists()) {
             val downloadPath = "${layout.buildDirectory.get()}/tmp/temp.tar.bz2"
 
             downloadFile(
