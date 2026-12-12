@@ -12,7 +12,7 @@ class SampleRateLibrary {
         return new SampleRateLibrary();
     }
 
-    native long create(int type, int channels, int[] error);
+    native long create(int type, int channels);
 
     native void destroy(long instance);
 

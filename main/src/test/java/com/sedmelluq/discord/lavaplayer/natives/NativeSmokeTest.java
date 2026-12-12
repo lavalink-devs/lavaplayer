@@ -32,10 +32,14 @@ class NativeSmokeTest {
 
     @BeforeAll
     static void checkNativesAvailable() {
-        assumeTrue(
-            NativeSmokeTest.class.getResource("/natives") != null,
-            "Native binaries not available, skipping smoke tests"
-        );
+        boolean available = NativeSmokeTest.class.getResource("/natives") != null;
+
+        // CI sets this so that missing natives fail the build instead of silently skipping
+        if (Boolean.parseBoolean(System.getenv("LAVAPLAYER_REQUIRE_NATIVES"))) {
+            assertTrue(available, "Native binaries not available, but LAVAPLAYER_REQUIRE_NATIVES is set");
+        }
+
+        assumeTrue(available, "Native binaries not available, skipping smoke tests");
     }
 
     @Test

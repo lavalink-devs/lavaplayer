@@ -19,7 +19,11 @@ on:
                 required: false
 
 jobs:
+    natives:
+        uses: ./.github/workflows/build-natives.yml
+
     build:
+        needs: natives
         runs-on: ubuntu-latest
         env:
             MAVEN_USERNAME: ${{ vars.MAVEN_USERNAME }}
@@ -34,6 +38,13 @@ jobs:
               with:
                   fetch-depth: 0
 
+            # Natives are built & tested by build-natives.yml and published with the same version as lavaplayer
+            - name: Download natives
+              uses: actions/download-artifact@v8
+              with:
+                  name: natives-resources
+                  path: natives/src/main/resources/natives
+
             - name: Setup Java
               uses: actions/setup-java@v5
               with:
@@ -45,6 +56,8 @@ jobs:
               uses: gradle/actions/setup-gradle@v6
 
             - name: Build and Publish
+              env:
+                  LAVAPLAYER_REQUIRE_NATIVES: "true"
               run: ./gradlew build publish --no-daemon -PMAVEN_USERNAME=$MAVEN_USERNAME -PMAVEN_PASSWORD=$MAVEN_PASSWORD
 
             - name: Upload Artifacts
@@ -56,3 +69,4 @@ jobs:
                       common/build/libs/lava-common-*.jar
                       extensions/format-xm/build/libs/lavaplayer-ext-format-xm-*.jar
                       extensions/youtube-rotator/build/libs/lavaplayer-ext-youtube-rotator-*.jar
+                      natives/build/libs/lavaplayer-natives-*.jar

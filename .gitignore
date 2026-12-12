@@ -23,6 +23,7 @@ natives/dist
 natives/fdk-aac/**
 !natives/fdk-aac/CMakeLists.txt
 natives/libs
+natives/src/main/resources/natives
 natives/mp3
 natives/opus
 natives/samplerate/src

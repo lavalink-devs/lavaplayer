@@ -7,13 +7,9 @@ include(
     ":extensions",
     ":extensions:youtube-rotator",
     ":extensions:format-xm",
+    ":natives",
     ":testbot"
 )
-
-// :natives is skipped on JitPack builds
-if (System.getenv("JITPACK") != "true") {
-    include(":natives")
-}
 
 // https://github.com/gradle/gradle/issues/19254
 project(":extensions").name = "extensions-project"
@@ -39,6 +35,8 @@ fun VersionCatalogBuilder.plugins() {
 fun VersionCatalogBuilder.common() {
     library("slf4j", "org.slf4j", "slf4j-api").version("2.0.7")
     library("commons-io", "commons-io", "commons-io").version("2.13.0")
+    // Natives bundled when natives/src/main/resources/natives was not built (local & JitPack builds)
+    library("lavaplayer-natives-fallback", "dev.arbjerg", "lavaplayer-natives").version("2.2.7")
     library("intellij-annotations", "org.jetbrains", "annotations").version("24.0.0")
 
     version("jackson", "2.15.2")

@@ -18,6 +18,46 @@ mavenPublishing {
     configure(JavaLibrary(JavadocJar.Javadoc()))
 }
 
+// Native binaries are built by .github/workflows/build-natives.yml and downloaded into
+// src/main/resources/natives before publishing. Local & JitPack builds without them
+// bundle the natives of the last release instead, so lavaplayer still works.
+val builtNativesDir = file("src/main/resources/natives")
+val hasBuiltNatives = builtNativesDir.isDirectory
+val requiredTargets = listOf(
+    "darwin",
+    "linux-aarch32", "linux-aarch64", "linux-arm", "linux-armhf", "linux-x86", "linux-x86-64",
+    "linux-musl-aarch64", "linux-musl-x86-64",
+    "win-aarch64", "win-x86", "win-x86-64",
+)
+
+val fallbackNatives: Configuration by configurations.creating {
+    isTransitive = false
+}
+
+dependencies {
+    fallbackNatives(libs.lavaplayer.natives.fallback)
+}
+
+if (!hasBuiltNatives) {
+    val fallbackVersion = libs.lavaplayer.natives.fallback.get().version
+    logger.lifecycle("No natives in $builtNativesDir, bundling lavaplayer-natives $fallbackVersion instead")
+    tasks.processResources {
+        from(provider { zipTree(fallbackNatives.singleFile) }) {
+            include("natives/**")
+        }
+    }
+}
+
+// Never publish a natives jar that is empty or misses a platform
+tasks.withType<PublishToMavenRepository>().configureEach {
+    doFirst {
+        val missing = requiredTargets.filter { builtNativesDir.resolve(it).listFiles().isNullOrEmpty() }
+        if (missing.isNotEmpty()) {
+            throw GradleException("Refusing to publish lavaplayer-natives, missing natives for: $missing")
+        }
+    }
+}
+
 val versionProps = Properties().apply {
     file("$projectDir/versions.properties").inputStream().use { load(it) }
 }
@@ -34,10 +74,19 @@ fun downloadFile(url: String, dest: String) {
     destFile.parentFile.mkdirs()
     val connection = URI(url).toURL().openConnection() as HttpURLConnection
     connection.instanceFollowRedirects = true
+    if (connection.responseCode != HttpURLConnection.HTTP_OK) {
+        throw GradleException("Failed to download $url: HTTP ${connection.responseCode}")
+    }
     connection.inputStream.use { input ->
         destFile.outputStream().use { output ->
             input.copyTo(output)
         }
+    }
+}
+
+fun moveDir(from: String, to: String) {
+    if (!file(from).renameTo(file(to))) {
+        throw GradleException("Failed to move $from to $to")
     }
 }
 
@@ -107,8 +156,7 @@ tasks.register("load") {
             }
 
             file("$projectDir/vorbis").mkdirs()
-            file("${layout.buildDirectory.get()}/tmp/libogg-$oggVersion")
-                .renameTo(file("$projectDir/vorbis/libogg"))
+            moveDir("${layout.buildDirectory.get()}/tmp/libogg-$oggVersion", "$projectDir/vorbis/libogg")
         }
 
         if (!file("$projectDir/vorbis/libvorbis").exists()) {
@@ -125,8 +173,7 @@ tasks.register("load") {
             }
 
             file("$projectDir/vorbis").mkdirs()
-            file("${layout.buildDirectory.get()}/tmp/libvorbis-$vorbisVersion")
-                .renameTo(file("$projectDir/vorbis/libvorbis"))
+            moveDir("${layout.buildDirectory.get()}/tmp/libvorbis-$vorbisVersion", "$projectDir/vorbis/libvorbis")
         }
 
         if (!file("$projectDir/opus/opus").exists()) {
@@ -143,8 +190,7 @@ tasks.register("load") {
             }
 
             file("$projectDir/opus").mkdirs()
-            file("${layout.buildDirectory.get()}/tmp/opus-$opusVersion")
-                .renameTo(file("$projectDir/opus/opus"))
+            moveDir("${layout.buildDirectory.get()}/tmp/opus-$opusVersion", "$projectDir/opus/opus")
         }
 
         if (!Os.isFamily(Os.FAMILY_WINDOWS) && !file("$projectDir/mp3/mpg123").exists()) {
@@ -161,8 +207,7 @@ tasks.register("load") {
             }
 
             file("$projectDir/mp3").mkdirs()
-            file("${layout.buildDirectory.get()}/tmp/mpg123-$mpg123Version")
-                .renameTo(file("$projectDir/mp3/mpg123"))
+            moveDir("${layout.buildDirectory.get()}/tmp/mpg123-$mpg123Version", "$projectDir/mp3/mpg123")
         }
     }
 }
