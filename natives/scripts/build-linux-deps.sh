@@ -47,7 +47,9 @@ fi
 export CC CXX AR RANLIB STRIP
 
 COMMON_FLAGS="-fPIC -O3 -fdata-sections -ffunction-sections"
-export CFLAGS="$COMMON_FLAGS"
+# GCC 15 compiles C as C23 by default, which makes glibc >= 2.38 headers redirect
+# scanf/strtol/atoi to __isoc23_* symbols and raises the required glibc to 2.38
+export CFLAGS="$COMMON_FLAGS -std=gnu17"
 export CXXFLAGS="$COMMON_FLAGS"
 
 echo "==> CC=$CC  HOST=$CONFIGURE_HOST"
@@ -109,13 +111,8 @@ OPUS_SRC="$NATIVES_DIR/opus/opus"
 if [ ! -f "$LIBS_DIR/libopus.a" ]; then
     echo "==> Configuring and building opus..."
     pushd "$OPUS_SRC"
-    # Soft-float ABI (arm-linux-gnueabi) cannot use NEON intrinsics; disable them
-    # to prevent opus from enabling them based on the x86_64 build host's FPU.
     # Callers can pass extra flags, e.g. --disable-rtcd where opus has no ARM CPU detection (Windows)
     OPUS_EXTRA_FLAGS="${OPUS_EXTRA_FLAGS:-}"
-    if [ "$CONFIGURE_HOST" = "arm-linux-gnueabi" ]; then
-        OPUS_EXTRA_FLAGS="$OPUS_EXTRA_FLAGS --disable-intrinsics"
-    fi
     ./configure --enable-static --disable-shared --with-pic \
         --disable-maintainer-mode \
         $HOST_FLAG \

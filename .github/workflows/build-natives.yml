@@ -53,7 +53,8 @@ jobs:
                   if-no-files-found: error
 
     # -------------------------------------------------------------------------
-    # Linux glibc — matrix of 6 targets, all cross-compiled on ubuntu-latest
+    # Linux glibc — matrix of 5 targets, all cross-compiled on ubuntu-latest.
+    # linux-arm reuses the linux-armhf binary, see package-natives.
     # -------------------------------------------------------------------------
     build-linux:
         needs: check-cache
@@ -72,11 +73,6 @@ jobs:
                       apt_packages: gcc-i686-linux-gnu g++-i686-linux-gnu binutils-i686-linux-gnu
                       configure_host: i686-linux-gnu
                       toolchain: cmake/toolchain-linux-x86.cmake
-
-                    - target: linux-arm
-                      apt_packages: gcc-arm-linux-gnueabi g++-arm-linux-gnueabi binutils-arm-linux-gnueabi
-                      configure_host: arm-linux-gnueabi
-                      toolchain: cmake/toolchain-linux-arm.cmake
 
                     - target: linux-armhf
                       apt_packages: gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf binutils-arm-linux-gnueabihf
@@ -162,17 +158,26 @@ jobs:
                       $TOOLCHAIN_ARGS
                   DIST_DIR="$DIST_DIR" JAVA_HOME="$JAVA_HOME" cmake --build . -j"$(nproc)"
 
+            - name: Check required glibc version
+              env:
+                  # Keep the natives loadable on older distros (CentOS 7 / Ubuntu 14.04 era)
+                  MAX_GLIBC: GLIBC_2.17
+              run: |
+                  LIB=natives/dist/${{ matrix.target }}/libconnector.so
+                  REQUIRED=$(objdump -T "$LIB" | grep -o 'GLIBC_[0-9][0-9.]*' | sort -uV | tail -1)
+                  echo "${{ matrix.target }} requires ${REQUIRED:-no versioned glibc symbols}" | tee -a "$GITHUB_STEP_SUMMARY"
+                  if [ "$(printf '%s\n%s\n' "$REQUIRED" "$MAX_GLIBC" | sort -V | tail -1)" != "$MAX_GLIBC" ]; then
+                      echo "::error::${{ matrix.target }} requires $REQUIRED, newer than $MAX_GLIBC. Symbols:"
+                      objdump -T "$LIB" | grep -E "\(?$REQUIRED\)?" || true
+                      exit 1
+                  fi
+
             - name: Upload artifact
               uses: actions/upload-artifact@v7
               with:
                   name: natives-${{ matrix.target }}
                   path: natives/dist/${{ matrix.target }}/
                   if-no-files-found: error
-
-            - name: Report required glibc version
-              run: |
-                  REQUIRED=$(grep -aoh 'GLIBC_[0-9][0-9.]*' natives/dist/${{ matrix.target }}/*.so | sort -uV | tail -1)
-                  echo "${{ matrix.target }} requires ${REQUIRED:-no versioned glibc symbols}" | tee -a "$GITHUB_STEP_SUMMARY"
 
     # -------------------------------------------------------------------------
     # Linux musl — two targets using musl toolchains
@@ -574,6 +579,11 @@ jobs:
                       mkdir -p "$dest"
                       cp "$dir"* "$dest/"
                   done
+
+                  # 32-bit ARM JVMs report os.arch=arm, which loads linux-arm. Nearly all of them
+                  # are hard-float (Raspberry Pi OS, Debian armhf), so ship the armhf build there,
+                  # as previous releases did.
+                  cp -r /tmp/natives-resources/natives/linux-armhf /tmp/natives-resources/natives/linux-arm
 
             - name: Upload combined artifact
               uses: actions/upload-artifact@v7
