@@ -66,27 +66,22 @@ jobs:
                 include:
                     - target: linux-x86-64
                       apt_packages: ""
-                      configure_host: native
                       toolchain: ""
 
                     - target: linux-x86
                       apt_packages: gcc-i686-linux-gnu g++-i686-linux-gnu binutils-i686-linux-gnu
-                      configure_host: i686-linux-gnu
                       toolchain: cmake/toolchain-linux-x86.cmake
 
                     - target: linux-armhf
                       apt_packages: gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf binutils-arm-linux-gnueabihf
-                      configure_host: arm-linux-gnueabihf
                       toolchain: cmake/toolchain-linux-armhf.cmake
 
                     - target: linux-aarch32
                       apt_packages: gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf binutils-arm-linux-gnueabihf
-                      configure_host: arm-linux-gnueabihf
                       toolchain: cmake/toolchain-linux-aarch32.cmake
 
                     - target: linux-aarch64
                       apt_packages: gcc-aarch64-linux-gnu g++-aarch64-linux-gnu binutils-aarch64-linux-gnu
-                      configure_host: aarch64-linux-gnu
                       toolchain: cmake/toolchain-linux-aarch64.cmake
 
         steps:
@@ -101,11 +96,11 @@ jobs:
                   path: natives/dist/${{ matrix.target }}
                   key: natives-dist-v1-${{ matrix.target }}-${{ hashFiles('natives/**', '.github/workflows/build-natives.yml') }}
 
-            - name: Install build tools and cross-compiler
-              if: steps.dist-cache.outputs.cache-hit != 'true'
+            - name: Install cross-compiler
+              if: steps.dist-cache.outputs.cache-hit != 'true' && matrix.apt_packages != ''
               run: |
                   sudo apt-get update -qq
-                  sudo apt-get install -y libtool autoconf ${{ matrix.apt_packages }}
+                  sudo apt-get install -y ${{ matrix.apt_packages }}
 
             - name: Setup Java
               if: steps.dist-cache.outputs.cache-hit != 'true'
@@ -123,19 +118,6 @@ jobs:
             - name: Download sources
               if: steps.dist-cache.outputs.cache-hit != 'true'
               run: ./gradlew :natives:load --no-daemon
-
-            - name: Build static dependencies
-              if: steps.dist-cache.outputs.cache-hit != 'true'
-              working-directory: natives
-              env:
-                  NATIVES_DIR: ${{ github.workspace }}/natives
-              run: |
-                  chmod +x scripts/build-linux-deps.sh
-                  TOOLCHAIN=""
-                  if [ -n "${{ matrix.toolchain }}" ]; then
-                      TOOLCHAIN="${{ github.workspace }}/natives/${{ matrix.toolchain }}"
-                  fi
-                  scripts/build-linux-deps.sh "${{ matrix.configure_host }}" "$TOOLCHAIN"
 
             - name: Build connector
               if: steps.dist-cache.outputs.cache-hit != 'true'
@@ -191,11 +173,9 @@ jobs:
             matrix:
                 include:
                     - target: linux-musl-x86-64
-                      musl_host: x86_64-linux-musl
                       musl_toolchain: cmake/toolchain-linux-musl-x86-64.cmake
 
                     - target: linux-musl-aarch64
-                      musl_host: aarch64-linux-musl
                       musl_toolchain: cmake/toolchain-linux-musl-aarch64.cmake
 
         steps:
@@ -210,15 +190,10 @@ jobs:
                   path: natives/dist/${{ matrix.target }}
                   key: natives-dist-v1-${{ matrix.target }}-${{ hashFiles('natives/**', '.github/workflows/build-natives.yml') }}
 
-            - name: Install build tools
-              if: steps.dist-cache.outputs.cache-hit != 'true'
-              run: |
-                  sudo apt-get update -qq
-                  sudo apt-get install -y libtool autoconf
-
             - name: Install musl tools (x86-64 only)
               if: steps.dist-cache.outputs.cache-hit != 'true' && matrix.target == 'linux-musl-x86-64'
               run: |
+                  sudo apt-get update -qq
                   sudo apt-get install -y musl-tools
 
             - name: Install Zig for musl-aarch64 cross-compilation
@@ -230,7 +205,7 @@ jobs:
                   echo "d45312e61ebcc48032b77bc4cf7fd6915c11fa16e4aad116b66c9468211230ea  /tmp/zig.tar.xz" | sha256sum -c -
                   sudo tar xf /tmp/zig.tar.xz -C /opt
                   sudo ln -sf "/opt/zig-linux-x86_64-${ZIG_VER}/zig" /usr/local/bin/zig
-                  # Create wrapper scripts so autotools and CMake can use zig as a GCC-compatible cross-compiler
+                  # Create wrapper scripts so CMake can use zig as a GCC-compatible cross-compiler
                   printf '#!/bin/sh\nexec zig cc -target aarch64-linux-musl "$@"\n' \
                       | sudo tee /usr/local/bin/aarch64-linux-musl-gcc > /dev/null
                   printf '#!/bin/sh\nexec zig c++ -target aarch64-linux-musl "$@"\n' \
@@ -266,33 +241,6 @@ jobs:
             - name: Download sources
               if: steps.dist-cache.outputs.cache-hit != 'true'
               run: ./gradlew :natives:load --no-daemon
-
-            - name: Set CC for musl-aarch64
-              if: steps.dist-cache.outputs.cache-hit != 'true' && matrix.target == 'linux-musl-aarch64'
-              run: |
-                  echo "CC=${MUSL_CROSS_PATH}/bin/aarch64-linux-musl-gcc" >> "$GITHUB_ENV"
-                  echo "CXX=${MUSL_CROSS_PATH}/bin/aarch64-linux-musl-g++" >> "$GITHUB_ENV"
-                  echo "AR=${MUSL_CROSS_PATH}/bin/aarch64-linux-musl-ar" >> "$GITHUB_ENV"
-                  echo "RANLIB=${MUSL_CROSS_PATH}/bin/aarch64-linux-musl-ranlib" >> "$GITHUB_ENV"
-                  echo "STRIP=${MUSL_CROSS_PATH}/bin/aarch64-linux-musl-strip" >> "$GITHUB_ENV"
-
-            - name: Set CC for musl-x86-64
-              if: steps.dist-cache.outputs.cache-hit != 'true' && matrix.target == 'linux-musl-x86-64'
-              run: |
-                  echo "CC=musl-gcc" >> "$GITHUB_ENV"
-                  echo "AR=ar" >> "$GITHUB_ENV"
-                  echo "RANLIB=ranlib" >> "$GITHUB_ENV"
-                  echo "STRIP=strip" >> "$GITHUB_ENV"
-
-            - name: Build static dependencies
-              if: steps.dist-cache.outputs.cache-hit != 'true'
-              working-directory: natives
-              env:
-                  NATIVES_DIR: ${{ github.workspace }}/natives
-              run: |
-                  chmod +x scripts/build-linux-deps.sh
-                  TOOLCHAIN="${{ github.workspace }}/natives/${{ matrix.musl_toolchain }}"
-                  scripts/build-linux-deps.sh "${{ matrix.musl_host }}" "$TOOLCHAIN"
 
             - name: Build connector
               if: steps.dist-cache.outputs.cache-hit != 'true'
@@ -365,15 +313,6 @@ jobs:
               if: steps.dist-cache.outputs.cache-hit != 'true'
               run: ./gradlew :natives:load --no-daemon
 
-            - name: Build static dependencies
-              if: steps.dist-cache.outputs.cache-hit != 'true'
-              working-directory: natives
-              env:
-                  NATIVES_DIR: ${{ github.workspace }}/natives
-              run: |
-                  chmod +x scripts/build-linux-deps.sh
-                  scripts/build-linux-deps.sh native ""
-
             - name: Build connector
               if: steps.dist-cache.outputs.cache-hit != 'true'
               working-directory: natives
@@ -434,7 +373,7 @@ jobs:
 
     # -------------------------------------------------------------------------
     # Windows — built on Windows runners of each architecture with MSYS2 compilers.
-    # Every dependency is built from source with the same script as on Linux.
+    # Every dependency is built from source with the same CMake build as on Linux.
     # -------------------------------------------------------------------------
     build-windows:
         needs: check-cache
@@ -460,8 +399,6 @@ jobs:
                       msystem: CLANGARM64
                       compiler: clang
                       java_version: 21
-                      # opus has no ARM CPU detection on Windows, aarch64 always has NEON anyway
-                      opus_flags: --disable-rtcd
         runs-on: ${{ matrix.runner }}
         defaults:
             run:
@@ -486,7 +423,6 @@ jobs:
               with:
                   msystem: ${{ matrix.msystem }}
                   update: true
-                  install: make autoconf automake libtool
                   pacboy: ${{ matrix.compiler }}:p cmake:p ninja:p
 
             - name: Setup Java
@@ -508,20 +444,6 @@ jobs:
               run: gradlew.bat :natives:load --no-daemon
 
             # Paths are passed as C:/... so both MSYS2 tools and the native compilers/cmake understand them
-            - name: Build static dependencies
-              if: steps.dist-cache.outputs.cache-hit != 'true'
-              env:
-                  OPUS_EXTRA_FLAGS: ${{ matrix.opus_flags }}
-              run: |
-                  if [ "${{ matrix.compiler }}" = "clang" ]; then
-                      export CC=clang CXX=clang++ AR=llvm-ar RANLIB=llvm-ranlib STRIP=llvm-strip
-                  else
-                      export CC=gcc CXX=g++ AR=ar RANLIB=ranlib STRIP=strip
-                  fi
-                  export NATIVES_DIR="$(cygpath -m '${{ github.workspace }}')/natives"
-                  # MINGW_CHOST (e.g. x86_64-w64-mingw32) is the build machine itself, so autotools does not cross-compile
-                  bash "$NATIVES_DIR/scripts/build-linux-deps.sh" "$MINGW_CHOST" ""
-
             - name: Build connector
               if: steps.dist-cache.outputs.cache-hit != 'true'
               run: |

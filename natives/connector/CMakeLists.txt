@@ -48,12 +48,8 @@ set(CMAKE_CXX_FLAGS_RELEASE "${COMPILER_FLAGS} ${COMPILER_FLAGS_RELEASE}")
 include_directories("$ENV{JAVA_HOME}/include/")
 
 include_directories("${samplerate_SOURCE_DIR}/include")
-include_directories("../opus/opus/include")
 include_directories("../fdk-aac/libAACdec/include")
 include_directories("../fdk-aac/libSYS/include")
-include_directories("../vorbis/libvorbis/include")
-include_directories("../vorbis/libogg/include")
-link_directories("../libs/64")
 
 if (DEFINED ENV{DIST_DIR})
 	set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "$ENV{DIST_DIR}")
@@ -66,6 +62,8 @@ else()
         add_library(connector SHARED samplerate.c fdk-aac.c vorbis.c opus.c mpg123.c ${SYSNAME}/statistics.c)
 endif()
 
+# All libraries are static targets from natives/CMakeLists.txt, vorbis includes libogg.
+# opus and vorbis bring their include directories, mpg123's functions are declared in mpg123.c.
 if(${CMAKE_SYSTEM_NAME} STREQUAL "Windows")
 	# Output connector.dll, not libconnector.dll (MinGW adds lib prefix by default)
 	set_target_properties(connector PROPERTIES PREFIX "")
@@ -76,7 +74,7 @@ if(${CMAKE_SYSTEM_NAME} STREQUAL "Windows")
 		target_link_options(connector PRIVATE -Wl,--kill-at)
 	endif()
 	# mpg123 uses PathIsRelativeW/PathIsUNCW/PathCombineW from shlwapi.dll
-	target_link_libraries(connector samplerate fdk-aac vorbis ogg opus mpg123 shlwapi)
+	target_link_libraries(connector samplerate fdk-aac vorbis Opus::opus libmpg123 shlwapi)
 else()
-	target_link_libraries(connector samplerate fdk-aac vorbis ogg opus mpg123)
+	target_link_libraries(connector samplerate fdk-aac vorbis Opus::opus libmpg123)
 endif()
