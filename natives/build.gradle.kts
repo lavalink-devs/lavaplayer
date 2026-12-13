@@ -27,6 +27,7 @@ val requiredTargets = listOf(
     "darwin", "darwin-aarch64", "darwin-x86-64",
     "linux-aarch32", "linux-aarch64", "linux-arm", "linux-armhf", "linux-x86", "linux-x86-64",
     "linux-musl-aarch64", "linux-musl-x86-64",
+    "linux-bionic-aarch64",
     "win-aarch64", "win-x86", "win-x86-64",
 )
 
