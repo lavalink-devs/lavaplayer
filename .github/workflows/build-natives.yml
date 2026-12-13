@@ -265,6 +265,86 @@ jobs:
                   if-no-files-found: error
 
     # -------------------------------------------------------------------------
+    # Android (bionic) — cross-compiled with the NDK preinstalled on ubuntu-latest.
+    # For JDKs running on Android, e.g. in Termux. Not smoke tested, there is no Android runner.
+    # -------------------------------------------------------------------------
+    build-android:
+        needs: check-cache
+        if: needs.check-cache.outputs.hit != 'true'
+        runs-on: ubuntu-latest
+        env:
+            TARGET: linux-bionic-aarch64
+            TOOLCHAIN: cmake/toolchain-linux-bionic-aarch64.cmake
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v7
+
+            - name: Cache dist output
+              if: inputs.skip-cache != true
+              id: dist-cache
+              uses: actions/cache@v6
+              with:
+                  path: natives/dist/${{ env.TARGET }}
+                  key: natives-dist-v1-${{ env.TARGET }}-${{ hashFiles('natives/**', '.github/workflows/build-natives.yml') }}
+
+            # The toolchain file uses the NDK's clang (API level 24, like Termux)
+            - name: Set up NDK
+              if: steps.dist-cache.outputs.cache-hit != 'true'
+              run: |
+                  echo "Using NDK $ANDROID_NDK_LATEST_HOME" | tee -a "$GITHUB_STEP_SUMMARY"
+                  echo "ANDROID_NDK_ROOT=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+                  echo "READELF=$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" >> "$GITHUB_ENV"
+
+            - name: Setup Java
+              if: steps.dist-cache.outputs.cache-hit != 'true'
+              uses: actions/setup-java@v6
+              with:
+                  distribution: zulu
+                  java-version: 11
+
+            - name: Setup Gradle
+              if: steps.dist-cache.outputs.cache-hit != 'true'
+              uses: gradle/actions/setup-gradle@v6
+              with:
+                  cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+
+            - name: Download sources
+              if: steps.dist-cache.outputs.cache-hit != 'true'
+              run: ./gradlew :natives:load --no-daemon
+
+            - name: Build connector
+              if: steps.dist-cache.outputs.cache-hit != 'true'
+              working-directory: natives
+              run: |
+                  DIST_DIR="${{ github.workspace }}/natives/dist/${TARGET}"
+                  BUILD_DIR="${{ github.workspace }}/natives/build/${TARGET}"
+                  mkdir -p "$DIST_DIR" "$BUILD_DIR"
+                  cd "$BUILD_DIR"
+                  DIST_DIR="$DIST_DIR" JAVA_HOME="$JAVA_HOME" \
+                  cmake "${{ github.workspace }}/natives" \
+                      -DCMAKE_BUILD_TYPE=Release \
+                      -DCMAKE_TOOLCHAIN_FILE="${{ github.workspace }}/natives/$TOOLCHAIN"
+                  DIST_DIR="$DIST_DIR" JAVA_HOME="$JAVA_HOME" cmake --build . -j"$(nproc)"
+
+            # libconnector.so must only depend on libraries every Android has
+            - name: Check needed libraries
+              if: steps.dist-cache.outputs.cache-hit != 'true'
+              run: |
+                  NEEDED=$("$READELF" -d "natives/dist/$TARGET/libconnector.so" | awk '/NEEDED/ { gsub(/[\[\]]/, "", $NF); print $NF }' | sort -u)
+                  echo "$TARGET needs: $(echo $NEEDED)" | tee -a "$GITHUB_STEP_SUMMARY"
+                  if echo "$NEEDED" | grep -qvE '^lib(c|m|dl)\.so$'; then
+                      echo "::error::libconnector.so depends on a non-system library"
+                      exit 1
+                  fi
+
+            - name: Upload artifact
+              uses: actions/upload-artifact@v7
+              with:
+                  name: natives-${{ env.TARGET }}
+                  path: natives/dist/${{ env.TARGET }}/
+                  if-no-files-found: error
+
+    # -------------------------------------------------------------------------
     # macOS — build Intel and Apple Silicon, then merge into a universal binary
     # -------------------------------------------------------------------------
     build-darwin:
@@ -483,7 +563,7 @@ jobs:
     # Collect all native artifacts into a single upload
     # -------------------------------------------------------------------------
     package-natives:
-        needs: [build-linux, build-linux-musl, merge-darwin, build-windows]
+        needs: [build-linux, build-linux-musl, build-android, merge-darwin, build-windows]
         runs-on: ubuntu-latest
         steps:
             - name: Download all artifacts

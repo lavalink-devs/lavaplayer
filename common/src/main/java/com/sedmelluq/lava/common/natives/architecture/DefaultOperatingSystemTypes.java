@@ -12,12 +12,14 @@ import java.nio.file.Paths;
 public enum DefaultOperatingSystemTypes implements OperatingSystemType {
     LINUX("linux", "lib", ".so"),
     LINUX_MUSL("linux-musl", "lib", ".so"),
+    // Android (e.g. a JDK running in Termux)
+    LINUX_BIONIC("linux-bionic", "lib", ".so"),
     WINDOWS("win", "", ".dll"),
     DARWIN("darwin", "lib", ".dylib"),
     SOLARIS("solaris", "lib", ".so");
 
     private static final Logger log = LoggerFactory.getLogger(DefaultOperatingSystemTypes.class);
-    private static volatile Boolean cachedMusl;
+    private static volatile OperatingSystemType cachedLinux;
 
     private final String identifier;
     private final String libraryFilePrefix;
@@ -54,33 +56,47 @@ public enum DefaultOperatingSystemTypes implements OperatingSystemType {
         } else if (osFullName.startsWith("Solaris")) {
             return SOLARIS;
         } else if (osFullName.toLowerCase().startsWith("linux")) {
-            return checkMusl() ? LINUX_MUSL : LINUX;
+            return detectLinuxLibc();
         } else {
             throw new IllegalArgumentException("Unknown operating system: " + osFullName);
         }
     }
 
-    private static boolean checkMusl() {
-        Boolean b = cachedMusl;
-        if (b == null) {
+    private static OperatingSystemType detectLinuxLibc() {
+        OperatingSystemType type = cachedLinux;
+        if (type == null) {
             synchronized (DefaultOperatingSystemTypes.class) {
-                boolean check = false;
-                try (BufferedReader reader = new BufferedReader(new InputStreamReader(Files.newInputStream(Paths.get("/proc/self/maps"))))) {
-                    String line;
-                    while ((line = reader.readLine()) != null) {
-                        if (line.contains("-musl-")) {
-                            check = true;
-                            break;
-                        }
-                    }
-                } catch (IOException fail) {
-                    log.error("Failed to detect libc type, assuming glibc", fail);
-                    check = false;
+                type = cachedLinux;
+                if (type == null) {
+                    type = readLinuxLibc();
+                    log.debug("linux libc type: {}", type.identifier());
+                    cachedLinux = type;
                 }
-                log.debug("is musl: {}", check);
-                b = cachedMusl = check;
             }
         }
-        return b;
+        return type;
+    }
+
+    private static OperatingSystemType readLinuxLibc() {
+        // Android's own runtime (ART), no need to look at the mapped libc
+        if (System.getProperty("java.vm.vendor", "").contains("Android")) {
+            return LINUX_BIONIC;
+        }
+
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(Files.newInputStream(Paths.get("/proc/self/maps"))))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (line.contains("-musl-")) {
+                    return LINUX_MUSL;
+                }
+                // Android 10+: /apex/com.android.runtime/lib64/bionic/libc.so, older: /system/lib64/libc.so
+                if (line.endsWith("/bionic/libc.so") || line.endsWith("/system/lib64/libc.so") || line.endsWith("/system/lib/libc.so")) {
+                    return LINUX_BIONIC;
+                }
+            }
+        } catch (IOException fail) {
+            log.error("Failed to detect libc type, assuming glibc", fail);
+        }
+        return LINUX;
     }
 }
