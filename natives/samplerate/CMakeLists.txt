@@ -9,9 +9,7 @@ foreach(_line ${_version_lines})
     endif()
 endforeach()
 
-if(NOT ${CMAKE_C_COMPILER_ID} STREQUAL "MSVC")
-	set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -fPIC -fdata-sections -ffunction-sections")
-else()
+if(${CMAKE_C_COMPILER_ID} STREQUAL "MSVC")
 	set(CMAKE_C_FLAGS_RELEASE "/MT")
 endif()
 

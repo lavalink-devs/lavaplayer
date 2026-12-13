@@ -21,7 +21,6 @@ if ("${CMAKE_CXX_COMPILER_ID}" STREQUAL "MSVC")
 	set(CMAKE_CXX_FLAGS_RELEASE "/MT")
 else()
 	add_definitions(-Wno-narrowing)
-	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fPIC -fdata-sections -ffunction-sections")
 endif()
 
 add_library(fdk-aac STATIC ${MAIN_SOURCES})
