@@ -1,5 +1,6 @@
 package com.sedmelluq.lava.common.natives;
 
+import com.sedmelluq.lava.common.natives.architecture.DefaultArchitectureTypes;
 import com.sedmelluq.lava.common.natives.architecture.DefaultOperatingSystemTypes;
 import com.sedmelluq.lava.common.natives.architecture.SystemType;
 import org.slf4j.Logger;
@@ -28,7 +29,16 @@ public class ResourceNativeLibraryBinaryProvider implements NativeLibraryBinaryP
             }
         }
 
-        return getLibraryStream(systemType.formatSystemName(), systemType, libraryName);
+        InputStream stream = getLibraryStream(systemType.formatSystemName(), systemType, libraryName);
+
+        // armhf & aarch32 JVMs run armv7 hard-float binaries, which libraries without builds for these folders ship as linux-arm
+        if (stream == null && systemType.osType == DefaultOperatingSystemTypes.LINUX
+            && (systemType.architectureType == DefaultArchitectureTypes.ARM_HF
+            || systemType.architectureType == DefaultArchitectureTypes.ARMv8_32)) {
+            stream = getLibraryStream("linux-" + DefaultArchitectureTypes.ARM.identifier(), systemType, libraryName);
+        }
+
+        return stream;
     }
 
     private InputStream getLibraryStream(String systemName, SystemType systemType, String libraryName) {
