@@ -1,6 +1,9 @@
 rootProject.name = "lavaplayer"
 enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
+// Plugin and dependency downloads fail now and then in CI. Gradle retries them, but only 3 attempts by default.
+System.setProperty("org.gradle.internal.repository.max.tentatives", "5")
+
 include(
     ":common",
     ":main",
@@ -8,7 +11,6 @@ include(
     ":extensions:youtube-rotator",
     ":extensions:format-xm",
     ":natives",
-    ":natives-publish",
     ":testbot"
 )
 
@@ -36,6 +38,8 @@ fun VersionCatalogBuilder.plugins() {
 fun VersionCatalogBuilder.common() {
     library("slf4j", "org.slf4j", "slf4j-api").version("2.0.7")
     library("commons-io", "commons-io", "commons-io").version("2.13.0")
+    // Natives bundled when natives/src/main/resources/natives was not built (local & JitPack builds)
+    library("lavaplayer-natives-fallback", "dev.arbjerg", "lavaplayer-natives").version("2.2.7")
     library("intellij-annotations", "org.jetbrains", "annotations").version("24.0.0")
 
     version("jackson", "2.15.2")
@@ -55,7 +59,6 @@ fun VersionCatalogBuilder.others() {
 }
 
 fun VersionCatalogBuilder.test() {
-    library("groovy", "org.apache.groovy", "groovy").version("4.0.13")
-    library("spock-core", "org.spockframework", "spock-core").version("2.4-M1-groovy-4.0")
+    library("junit-jupiter", "org.junit.jupiter", "junit-jupiter").version("5.10.2")
     library("logback-classic", "ch.qos.logback", "logback-classic").version("1.4.8")
 }
