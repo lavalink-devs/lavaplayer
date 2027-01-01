@@ -404,8 +404,8 @@ public class LocalAudioTrackExecutor implements AudioTrackExecutor {
             frameBuffer.clear();
         }
 
-        queuedSeek.set(-1);
         markerTracker.checkSeekTimecode(seekPosition);
+        queuedSeek.set(-1);
     }
 
     @Override
@@ -445,11 +445,8 @@ public class LocalAudioTrackExecutor implements AudioTrackExecutor {
     }
 
     private void processProvidedFrame(AudioFrame frame) {
-        if (frame != null && !frame.isTerminator()) {
-            if (!isPerformingSeek()) {
-                markerTracker.checkPlaybackTimecode(frame.getTimecode());
-            }
-
+        if (frame != null && !frame.isTerminator() && !isPerformingSeek()) {
+            markerTracker.checkPlaybackTimecode(frame.getTimecode());
             lastFrameTimecode.set(frame.getTimecode());
         }
     }

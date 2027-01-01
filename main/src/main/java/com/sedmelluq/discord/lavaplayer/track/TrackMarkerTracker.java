@@ -109,6 +109,12 @@ public class TrackMarkerTracker {
                 trigger(marker, BYPASSED);
             }
         }
+
+        for (TrackMarker marker : markerList) {
+            if (marker != null && marker.handler instanceof SeekAwareTrackMarkerHandler) {
+                ((SeekAwareTrackMarkerHandler) marker.handler).handleSeek(timecode);
+            }
+        }
     }
 
     private void trigger(TrackMarker marker, TrackMarkerHandler.MarkerState state) {
