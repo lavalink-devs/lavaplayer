@@ -19,6 +19,7 @@ import java.util.List;
 import static com.sedmelluq.discord.lavaplayer.container.MediaContainerDetection.UNKNOWN_ARTIST;
 import static com.sedmelluq.discord.lavaplayer.container.MediaContainerDetection.UNKNOWN_TITLE;
 import static com.sedmelluq.discord.lavaplayer.container.MediaContainerDetection.checkNextBytes;
+import static com.sedmelluq.discord.lavaplayer.container.MediaContainerDetectionResult.refer;
 import static com.sedmelluq.discord.lavaplayer.container.MediaContainerDetectionResult.supportedFormat;
 import static com.sedmelluq.discord.lavaplayer.container.MediaContainerDetectionResult.unsupportedFormat;
 
@@ -60,7 +61,7 @@ public class MatroskaContainerProbe implements MediaContainerProbe {
             return unsupportedFormat(this, "No supported audio tracks present in the file.");
         }
 
-        String title = DataFormatTools.defaultOnNull(file.getTitle(), UNKNOWN_TITLE);
+        String title = DataFormatTools.firstNonNullNonEmpty(file.getTitle(), reference.title, UNKNOWN_TITLE);
         String artist = DataFormatTools.defaultOnNull(file.getArtist(), UNKNOWN_ARTIST);
 
         return supportedFormat(this, null, new AudioTrackInfo(title, artist,

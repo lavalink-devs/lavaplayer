@@ -130,6 +130,42 @@ public class DataFormatTools {
     }
 
     /**
+     * Returns the first non-null value from the given values.
+     *
+     * @param values Values to check
+     * @param <T> The type of the value
+     * @return The first non-null value. This may still return null if none of the given values
+     *         are guaranteed non-null.
+     */
+    @SafeVarargs
+    public static <T> T firstNonNull(T... values) {
+        for (T value : values) {
+            if (value != null) {
+                return value;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Returns the first non-null, non-empty value from the given values.
+     *
+     * @param values Values to check
+     * @return The first non-null, non-empty value. This may still return null if none of the given
+     *         values are guaranteed non-null and non-empty.
+     */
+    public static String firstNonNullNonEmpty(String... values) {
+        for (String value : values) {
+            if (!isNullOrEmpty(value)) {
+                return value;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Consumes a stream and returns it as lines.
      *
      * @param inputStream Input stream to consume.
